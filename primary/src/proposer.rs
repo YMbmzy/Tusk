@@ -79,11 +79,21 @@ impl Proposer {
     }
 
     async fn make_header(&mut self) {
+        // Take the oldest digests until the header reaches `header_size`: it is also the maximum,
+        // so the remaining digests wait for the next headers.
+        let mut count = 0;
+        let mut size = 0;
+        while count < self.digests.len() && size < self.header_size {
+            size += self.digests[count].0.size();
+            count += 1;
+        }
+        self.payload_size -= size;
+
         // Make a new header.
         let header = Header::new(
             self.name,
             self.round,
-            self.digests.drain(..).collect(),
+            self.digests.drain(..count).collect(),
             self.last_parents.drain(..).collect(),
             &mut self.signature_service,
         )
@@ -122,7 +132,6 @@ impl Proposer {
             if (timer_expired || enough_digests) && enough_parents {
                 // Make a new header.
                 self.make_header().await;
-                self.payload_size = 0;
 
                 // Reschedule the timer.
                 let deadline = Instant::now() + Duration::from_millis(self.max_header_delay);
