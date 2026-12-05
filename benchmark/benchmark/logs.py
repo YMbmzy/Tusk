@@ -184,8 +184,17 @@ class LogParser:
                     assert tx_id in sent  # We receive txs that we sent.
                     start = sent[tx_id]
                     end = self.commits[batch_id]
-                    latency += [end-start]
+                    latency += [end-start]   
         return mean(latency) if latency else 0
+
+    def _committed_samples(self):
+        # Diagnostic only: samples missing here are excluded from the latency.
+        sent = sum(len(x) for x in self.sent_samples)
+        committed = sum(
+            1 for received in self.received_samples
+            for batch_id in received.values() if batch_id in self.commits
+        )
+        return committed, sent
 
     def result(self):
         header_size = self.configs[0]['header_size']
@@ -200,6 +209,7 @@ class LogParser:
         consensus_tps, consensus_bps, _ = self._consensus_throughput()
         end_to_end_tps, end_to_end_bps, duration = self._end_to_end_throughput()
         end_to_end_latency = self._end_to_end_latency() * 1_000
+        committed_samples, sent_samples = self._committed_samples()
 
         return (
             '\n'
@@ -207,13 +217,13 @@ class LogParser:
             ' SUMMARY:\n'
             '-----------------------------------------\n'
             ' + CONFIG:\n'
-            f' Faults: {self.faults} node(s)\n'
-            f' Committee size: {self.committee_size} node(s)\n'
-            f' Worker(s) per node: {self.workers} worker(s)\n'
-            f' Collocate primary and workers: {self.collocate}\n'
+            f' Committee size: {self.committee_size} nodes\n'
             f' Input rate: {sum(self.rate):,} tx/s\n'
             f' Transaction size: {self.size[0]:,} B\n'
+            f' Faults: {self.faults} nodes\n'
             f' Execution time: {round(duration):,} s\n'
+            f' Worker(s) per node: {self.workers} worker(s)\n'
+            f' Collocate primary and workers: {self.collocate}\n'
             '\n'
             f' Header size: {header_size:,} B\n'
             f' Max header delay: {max_header_delay:,} ms\n'
@@ -231,6 +241,7 @@ class LogParser:
             f' End-to-end TPS: {round(end_to_end_tps):,} tx/s\n'
             f' End-to-end BPS: {round(end_to_end_bps):,} B/s\n'
             f' End-to-end latency: {round(end_to_end_latency):,} ms\n'
+            f' End-to-end committed samples: {committed_samples:,}/{sent_samples:,}\n'
             '-----------------------------------------\n'
         )
 

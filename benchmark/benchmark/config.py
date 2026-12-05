@@ -161,6 +161,30 @@ class LocalCommittee(Committee):
         super().__init__(addresses, port)
 
 
+class RemoteCommittee(Committee):
+    def __init__(self, names, hosts, ports):
+        ''' One authority per host, each with one collocated worker; every host
+            uses the same named ports (see settings.json). '''
+        assert isinstance(names, list) and all(isinstance(x, str) for x in names)
+        assert isinstance(hosts, list) and all(isinstance(x, str) for x in hosts)
+        assert len(names) == len(hosts)
+        assert isinstance(ports, dict)
+        self.json = {'authorities': OrderedDict()}
+        for name, host in zip(names, hosts):
+            self.json['authorities'][name] = {
+                'stake': 1,
+                'primary': {
+                    'primary_to_primary': f'{host}:{ports["primary_to_primary"]}',
+                    'worker_to_primary': f'{host}:{ports["worker_to_primary"]}',
+                },
+                'workers': OrderedDict([(0, {
+                    'primary_to_worker': f'{host}:{ports["primary_to_worker"]}',
+                    'transactions': f'{host}:{ports["transactions"]}',
+                    'worker_to_worker': f'{host}:{ports["worker_to_worker"]}',
+                })]),
+            }
+
+
 class NodeParameters:
     def __init__(self, json):
         inputs = []
@@ -215,6 +239,10 @@ class BenchParameters:
            
             self.duration = int(json['duration'])
 
+            # Tusk has no node-side sync delay: clients start this long after
+            # the nodes boot, matching when Jcarus clients start sending.
+            self.node_sync_delay = int(json['node_sync_delay'])
+
             self.runs = int(json['runs']) if 'runs' in json else 1
         except KeyError as e:
             raise ConfigError(f'Malformed bench parameters: missing key {e}')
@@ -229,30 +257,19 @@ class BenchParameters:
 class PlotParameters:
     def __init__(self, json):
         try:
-            faults = json['faults']
-            faults = faults if isinstance(faults, list) else [faults]
-            self.faults = [int(x) for x in faults] if faults else [0]
-
-            nodes = json['nodes']
+            nodes = json['nodes'] 
             nodes = nodes if isinstance(nodes, list) else [nodes]
             if not nodes:
                 raise ConfigError('Missing number of nodes')
             self.nodes = [int(x) for x in nodes]
 
-            workers = json['workers']
-            workers = workers if isinstance(workers, list) else [workers]
-            if not workers:
-                raise ConfigError('Missing number of workers')
-            self.workers = [int(x) for x in workers]
-
-            if 'collocate' in json:
-                self.collocate = bool(json['collocate'])
-            else:
-                self.collocate = True
-
             self.tx_size = int(json['tx_size'])
 
-            max_lat = json['max_latency']
+            faults = json['faults'] 
+            faults = faults if isinstance(faults, list) else [faults]
+            self.faults = [int(x) for x in faults] if faults else [0]
+
+            max_lat = json['max_latency'] 
             max_lat = max_lat if isinstance(max_lat, list) else [max_lat]
             if not max_lat:
                 raise ConfigError('Missing max latency')
@@ -264,10 +281,3 @@ class PlotParameters:
         except ValueError:
             raise ConfigError('Invalid parameters type')
 
-        if len(self.nodes) > 1 and len(self.workers) > 1:
-            raise ConfigError(
-                'Either the "nodes" or the "workers can be a list (not both)'
-            )
-
-    def scalability(self):
-        return len(self.workers) > 1

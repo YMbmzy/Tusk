@@ -1,16 +1,32 @@
 {
     "key": {
-        "name": "aws",
-        "path": "/Users/alberto/.ssh/aws"
+        "name": "ymbmzy",
+        "path": "~/.ssh/Aliyun/id_ed25519",
+        "accesskey": "~/.aliyun/access.json"
     },
-    "port": 5000,
+    "ssh": {
+        "user": "root"
+    },
+    "ports": {
+        "primary_to_primary": 5000,
+        "worker_to_primary": 5001,
+        "primary_to_worker": 5002,
+        "transactions": 5003,
+        "worker_to_worker": 5004
+    },
     "repo": {
-        "name": "narwhal",
-        "url": "https://github.com/asonnino/narwhal",
+        "name": "Tusk",
+        "url": "https://github.com/YMbmzy/Tusk.git",
         "branch": "master"
     },
     "instances": {
-        "type": "m5d.8xlarge",
-        "regions": ["us-east-1", "eu-north-1", "ap-southeast-2", "us-west-1", "ap-northeast-1"]
+        "name": "JcarusTestbed",
+        "type": "ecs.g9i.xlarge",
+        "regions": [
+            "us-east-1",
+            "ap-southeast-1",
+            "us-west-1",
+            "eu-central-1"
+        ]
     }
 }

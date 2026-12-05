@@ -1,7 +1,11 @@
 node
 benchmark_client
-results
-plots
+logs/
+results/
+collector-results/
+plots/
+.db-*
+.*.json
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

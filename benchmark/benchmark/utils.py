@@ -40,35 +40,36 @@ class PathMaker:
         return f'.db-{i}{worker_id}'
 
     @staticmethod
-    def logs_path():
-        return 'logs'
+    def logs_path(ts):
+        assert isinstance(ts, str)
+        return f'logs/{ts}'
 
     @staticmethod
-    def primary_log_file(i):
+    def primary_log_file(i, ts):
         assert isinstance(i, int) and i >= 0
-        return join(PathMaker.logs_path(), f'primary-{i}.log')
+        return join(PathMaker.logs_path(ts), f'primary-{i}.log')
 
     @staticmethod
-    def worker_log_file(i, j):
-        assert isinstance(i, int) and i >= 0
-        assert isinstance(j, int) and i >= 0
-        return join(PathMaker.logs_path(), f'worker-{i}-{j}.log')
-
-    @staticmethod
-    def client_log_file(i, j):
+    def worker_log_file(i, j, ts):
         assert isinstance(i, int) and i >= 0
         assert isinstance(j, int) and i >= 0
-        return join(PathMaker.logs_path(), f'client-{i}-{j}.log')
+        return join(PathMaker.logs_path(ts), f'worker-{i}-{j}.log')
 
     @staticmethod
-    def results_path():
-        return 'results'
+    def client_log_file(i, j, ts):
+        assert isinstance(i, int) and i >= 0
+        assert isinstance(j, int) and i >= 0
+        return join(PathMaker.logs_path(ts), f'client-{i}-{j}.log')
 
     @staticmethod
-    def result_file(faults, nodes, workers, collocate, rate, tx_size):
+    def results_path(ts):
+        assert isinstance(ts, str)
+        return f'results/{ts}'
+
+    @staticmethod
+    def result_file(nodes, rate, tx_size, faults, ts):
         return join(
-            PathMaker.results_path(),
-            f'bench-{faults}-{nodes}-{workers}-{collocate}-{rate}-{tx_size}.txt'
+            PathMaker.results_path(ts), f'bench-{nodes}-{rate}-{tx_size}-{faults}.txt'
         )
 
     @staticmethod
@@ -76,12 +77,11 @@ class PathMaker:
         return 'plots'
 
     @staticmethod
-    def agg_file(type, faults, nodes, workers, collocate, rate, tx_size, max_latency=None):
-        if max_latency is None:
-            name = f'{type}-bench-{faults}-{nodes}-{workers}-{collocate}-{rate}-{tx_size}.txt'
-        else:
-            name = f'{type}-{max_latency}-bench-{faults}-{nodes}-{workers}-{collocate}-{rate}-{tx_size}.txt'
-        return join(PathMaker.plots_path(), name)
+    def agg_file(type, nodes, rate, tx_size, faults, max_latency):
+        return join(
+            PathMaker.plots_path(),
+            f'{type}-{nodes}-{rate}-{tx_size}-{faults}-{max_latency}.txt'
+        )
 
     @staticmethod
     def plot_file(name, ext):
