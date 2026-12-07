@@ -96,10 +96,10 @@ def install(ctx):
 def remote(ctx):
     ''' Run benchmarks on Alibaba Cloud '''
     bench_params = {
-        'nodes': [4],
+        'nodes': [10],
         'workers': 1, # remote runs support exactly one worker per primary
         'collocate': True, # remote runs collocate the worker with its primary
-        'rate': [4_000, 6_000, 8_000, 9_000, 10_000, 11_000, 12_000],
+        'rate': [10_000, 13_000, 16_000, 19_000, 22_000, 25_000, 28_000, 30_000, 35_000],
         'tx_size': 16,
         'faults': 0,
         'duration': 100,
