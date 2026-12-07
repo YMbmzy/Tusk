@@ -99,7 +99,7 @@ def remote(ctx):
         'nodes': [4],
         'workers': 1, # remote runs support exactly one worker per primary
         'collocate': True, # remote runs collocate the worker with its primary
-        'rate': [550_000],
+        'rate': [4_000, 6_000, 8_000, 9_000, 10_000, 11_000, 12_000],
         'tx_size': 16,
         'faults': 0,
         'duration': 100,
@@ -113,7 +113,7 @@ def remote(ctx):
         'sync_retry_delay': 100_000,  # ms
         'sync_retry_nodes': 3,  # number of nodes
         'batch_size': 16_000,  # bytes: 1_000 txs of 16 B
-        'max_batch_delay': 200  # ms
+        'max_batch_delay': 1_000_000  # ms: no batch timer, batches are sealed full (1_000 txs)
     }
     try:
         Bench(ctx).run(bench_params, node_params, debug=False)
