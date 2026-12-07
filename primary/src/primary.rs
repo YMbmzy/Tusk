@@ -49,8 +49,8 @@ pub enum PrimaryWorkerMessage {
 /// The messages sent by the workers to their primary.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum WorkerPrimaryMessage {
-    /// The worker indicates it sealed a new batch.
-    OurBatch(Digest, WorkerId),
+    /// The worker indicates it sealed a new batch (with the size of its transactions, in bytes).
+    OurBatch(Digest, WorkerId, usize),
     /// The worker indicates it received a batch's digest from another authority.
     OthersBatch(Digest, WorkerId),
 }
@@ -246,7 +246,7 @@ impl MessageHandler for PrimaryReceiverHandler {
 /// Defines how the network receiver handles incoming workers messages.
 #[derive(Clone)]
 struct WorkerReceiverHandler {
-    tx_our_digests: Sender<(Digest, WorkerId)>,
+    tx_our_digests: Sender<(Digest, WorkerId, usize)>,
     tx_others_digests: Sender<(Digest, WorkerId)>,
 }
 
@@ -259,9 +259,9 @@ impl MessageHandler for WorkerReceiverHandler {
     ) -> Result<(), Box<dyn Error>> {
         // Deserialize and parse the message.
         match bincode::deserialize(&serialized).map_err(DagError::SerializationError)? {
-            WorkerPrimaryMessage::OurBatch(digest, worker_id) => self
+            WorkerPrimaryMessage::OurBatch(digest, worker_id, size) => self
                 .tx_our_digests
-                .send((digest, worker_id))
+                .send((digest, worker_id, size))
                 .await
                 .expect("Failed to send workers' digests"),
             WorkerPrimaryMessage::OthersBatch(digest, worker_id) => self

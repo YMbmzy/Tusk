@@ -1,5 +1,5 @@
 // Copyright(C) Facebook, Inc. and its affiliates.
-use crate::worker::SerializedBatchDigestMessage;
+use crate::worker::{SerializedBatchDigestMessage, WorkerMessage};
 use config::WorkerId;
 use crypto::Digest;
 use ed25519_dalek::Digest as _;
@@ -37,12 +37,24 @@ impl Processor {
                 // Hash the batch.
                 let digest = Digest(Sha512::digest(&batch).as_slice()[..32].try_into().unwrap());
 
+                // Our primary also needs the size of our batches' transactions: it caps the
+                // transactions referenced by each header.
+                let size = match own_digest {
+                    true => match bincode::deserialize(&batch) {
+                        Ok(WorkerMessage::Batch(transactions)) => {
+                            transactions.iter().map(|tx| tx.len()).sum()
+                        }
+                        _ => 0,
+                    },
+                    false => 0,
+                };
+
                 // Store the batch.
                 store.write(digest.to_vec(), batch).await;
 
                 // Deliver the batch's digest.
                 let message = match own_digest {
-                    true => WorkerPrimaryMessage::OurBatch(digest, id),
+                    true => WorkerPrimaryMessage::OurBatch(digest, id, size),
                     false => WorkerPrimaryMessage::OthersBatch(digest, id),
                 };
                 let message = bincode::serialize(&message)

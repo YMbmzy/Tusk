@@ -23,7 +23,7 @@ def local(ctx):
         'node_sync_delay': 500, # clients start sending this long after the nodes boot (Jcarus' node_sync_delay)
     }
     node_params = {
-        'header_size': 32,  # bytes: at most one batch digest per header
+        'header_size': 16_000,  # bytes of transactions per header: at most 1_000 txs of 16 B
         'max_header_delay': 200,  # ms
         'gc_depth': 50,  # rounds
         'sync_retry_delay': 100_000,  # ms
@@ -107,7 +107,7 @@ def remote(ctx):
         'runs': 1,
     }
     node_params = {
-        'header_size': 32,  # bytes: at most one batch digest per header
+        'header_size': 16_000,  # bytes of transactions per header: at most 1_000 txs of 16 B
         'max_header_delay': 200,  # ms
         'gc_depth': 50,  # rounds
         'sync_retry_delay': 100_000,  # ms

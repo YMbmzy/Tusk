@@ -20,15 +20,15 @@ pub struct Proposer {
     name: PublicKey,
     /// Service to sign headers.
     signature_service: SignatureService,
-    /// The size of the headers' payload.
+    /// The size (in bytes) of the transactions referenced by a header: the trigger and the cap.
     header_size: usize,
     /// The maximum delay to wait for batches' digests.
     max_header_delay: u64,
 
     /// Receives the parents to include in the next header (along with their round number).
     rx_core: Receiver<(Vec<Digest>, Round)>,
-    /// Receives the batches' digests from our workers.
-    rx_workers: Receiver<(Digest, WorkerId)>,
+    /// Receives the batches' digests from our workers, with the size of their transactions.
+    rx_workers: Receiver<(Digest, WorkerId, usize)>,
     /// Sends newly created headers to the `Core`.
     tx_core: Sender<Header>,
 
@@ -36,9 +36,9 @@ pub struct Proposer {
     round: Round,
     /// Holds the certificates' ids waiting to be included in the next header.
     last_parents: Vec<Digest>,
-    /// Holds the batches' digests waiting to be included in the next header.
-    digests: Vec<(Digest, WorkerId)>,
-    /// Keeps track of the size (in bytes) of batches' digests that we received so far.
+    /// Holds the batches' digests (and transactions' sizes) waiting to be included in the next header.
+    digests: Vec<(Digest, WorkerId, usize)>,
+    /// Keeps track of the size (in bytes) of the transactions of the batches waiting in `digests`.
     payload_size: usize,
 }
 
@@ -51,7 +51,7 @@ impl Proposer {
         header_size: usize,
         max_header_delay: u64,
         rx_core: Receiver<(Vec<Digest>, Round)>,
-        rx_workers: Receiver<(Digest, WorkerId)>,
+        rx_workers: Receiver<(Digest, WorkerId, usize)>,
         tx_core: Sender<Header>,
     ) {
         let genesis = Certificate::genesis(committee)
@@ -70,7 +70,7 @@ impl Proposer {
                 tx_core,
                 round: 1,
                 last_parents: genesis,
-                digests: Vec::with_capacity(2 * header_size),
+                digests: Vec::new(),
                 payload_size: 0,
             }
             .run()
@@ -79,12 +79,15 @@ impl Proposer {
     }
 
     async fn make_header(&mut self) {
-        // Take the oldest digests until the header reaches `header_size`: it is also the maximum,
-        // so the remaining digests wait for the next headers.
+        // Take the oldest batches while their transactions fit in `header_size`: it is also the
+        // maximum, so the remaining batches wait for the next headers. Small batches (sealed by
+        // the workers' timer) share a header; a header always takes at least one batch.
         let mut count = 0;
         let mut size = 0;
-        while count < self.digests.len() && size < self.header_size {
-            size += self.digests[count].0.size();
+        while count < self.digests.len()
+            && (count == 0 || size + self.digests[count].2 <= self.header_size)
+        {
+            size += self.digests[count].2;
             count += 1;
         }
         self.payload_size -= size;
@@ -93,7 +96,10 @@ impl Proposer {
         let header = Header::new(
             self.name,
             self.round,
-            self.digests.drain(..count).collect(),
+            self.digests
+                .drain(..count)
+                .map(|(digest, worker_id, _)| (digest, worker_id))
+                .collect(),
             self.last_parents.drain(..).collect(),
             &mut self.signature_service,
         )
@@ -151,9 +157,9 @@ impl Proposer {
                     // Signal that we have enough parent certificates to propose a new header.
                     self.last_parents = parents;
                 }
-                Some((digest, worker_id)) = self.rx_workers.recv() => {
-                    self.payload_size += digest.size();
-                    self.digests.push((digest, worker_id));
+                Some((digest, worker_id, size)) = self.rx_workers.recv() => {
+                    self.payload_size += size;
+                    self.digests.push((digest, worker_id, size));
                 }
                 () = &mut timer => {
                     // Nothing to do.

@@ -60,9 +60,10 @@ pub type WorkerId = u32;
 
 #[derive(Deserialize, Clone)]
 pub struct Parameters {
-    /// The preferred header size. The primary creates a new header when it has enough parents and
-    /// enough batches' digests to reach `header_size`. A header never carries more digests than
-    /// needed to reach `header_size`. Denominated in bytes.
+    /// The size of the transactions referenced by a header. The primary creates a new header when
+    /// it has enough parents and enough batches to reach `header_size`. It is also the maximum: a
+    /// header only takes the oldest batches whose transactions fit in `header_size` (at least one
+    /// batch), and the remaining batches wait for the next headers. Denominated in bytes.
     pub header_size: usize,
     /// The maximum delay that the primary waits between generating two headers, even if the header
     /// did not reach `max_header_size`. Denominated in ms.

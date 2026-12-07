@@ -38,7 +38,7 @@ node_params = {
 }
 ```
 They are defined as follows:
-* `header_size`: The preferred header size. The primary creates a new header when it has enough parents and enough batches' digests to reach `header_size`. Denominated in bytes.
+* `header_size`: The size of the transactions referenced by a header. The primary creates a new header when it has enough parents and enough batches to reach `header_size`. It is also the maximum: a header only takes the oldest batches whose transactions fit in `header_size` (at least one batch), and the remaining batches wait for the next headers. Denominated in bytes.
 * `max_header_delay`: The maximum delay that the primary waits between generating two headers, even if the header did not reach `max_header_size`. Denominated in ms.
 * `gc_depth`: The depth of the garbage collection (Denominated in number of rounds).
 * `sync_retry_delay`: The delay after which the synchronizer retries to send sync requests. Denominated in ms.
