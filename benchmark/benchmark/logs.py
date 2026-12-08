@@ -254,16 +254,29 @@ class LogParser:
     def process(cls, directory, faults=0):
         assert isinstance(directory, str)
 
+        # The last `faults` nodes are consensus-crashed (they run no primary):
+        # the logs of their workers and clients do not count, only the honest
+        # nodes' load and performance.
+        primary_files = glob(join(directory, 'primary-*.log'))
+        honest = len(primary_files)
+
+        def node(filename):
+            return int(search(r'-(\d+)(-\d+)?\.log$', filename).group(1))
+
         clients = []
         for filename in sorted(glob(join(directory, 'client-*.log'))):
+            if node(filename) >= honest:
+                continue
             with open(filename, 'r') as f:
                 clients += [f.read()]
         primaries = []
-        for filename in sorted(glob(join(directory, 'primary-*.log'))):
+        for filename in sorted(primary_files):
             with open(filename, 'r') as f:
                 primaries += [f.read()]
         workers = []
         for filename in sorted(glob(join(directory, 'worker-*.log'))):
+            if node(filename) >= honest:
+                continue
             with open(filename, 'r') as f:
                 workers += [f.read()]
 

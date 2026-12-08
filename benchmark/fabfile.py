@@ -18,7 +18,7 @@ def local(ctx):
         'workers': 1,
         'rate': 10_000,
         'tx_size': 16,
-        'faults': 0,
+        'faults': 0, # the last `faults` nodes are consensus-crashed: no primary, their workers and clients still run
         'duration': 30,
         'node_sync_delay': 500, # clients start sending this long after the nodes boot (Jcarus' node_sync_delay)
     }
@@ -29,7 +29,8 @@ def local(ctx):
         'sync_retry_delay': 100_000,  # ms
         'sync_retry_nodes': 3,  # number of nodes
         'batch_size': 16_000,  # bytes: 1_000 txs of 16 B
-        'max_batch_delay': 200  # ms
+        'max_batch_delay': 200,  # ms
+        'block_delay_max': 0,  # ms: unstable network, each header recipient waits U[0, max], 0 = off
     }
     try:
         ret = LocalBench(bench_params, node_params).run(debug=False).result()
@@ -101,7 +102,7 @@ def remote(ctx):
         'collocate': True, # remote runs collocate the worker with its primary
         'rate': [10_000, 13_000, 16_000, 19_000, 22_000, 25_000, 28_000, 30_000, 35_000],
         'tx_size': 16,
-        'faults': 0,
+        'faults': 0, # the last `faults` nodes are consensus-crashed: no primary, their workers and clients still run
         'duration': 100,
         'node_sync_delay': 10_000, # clients start sending this long after the nodes boot (Jcarus' node_sync_delay)
         'runs': 1,
@@ -113,7 +114,8 @@ def remote(ctx):
         'sync_retry_delay': 100_000,  # ms
         'sync_retry_nodes': 3,  # number of nodes
         'batch_size': 16_000,  # bytes: 1_000 txs of 16 B
-        'max_batch_delay': 1_000_000  # ms: no batch timer, batches are sealed full (1_000 txs)
+        'max_batch_delay': 1_000_000,  # ms: no batch timer, batches are sealed full (1_000 txs)
+        'block_delay_max': 0,  # ms: unstable network, each header recipient waits U[0, max], 0 = off
     }
     try:
         Bench(ctx).run(bench_params, node_params, debug=False)

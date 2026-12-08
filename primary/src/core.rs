@@ -11,11 +11,13 @@ use crypto::Hash as _;
 use crypto::{Digest, PublicKey, SignatureService};
 use log::{debug, error, warn};
 use network::{CancelHandler, ReliableSender};
+use rand::Rng as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use store::Store;
 use tokio::sync::mpsc::{Receiver, Sender};
+use tokio::time::{sleep_until, Duration, Instant};
 
 #[cfg(test)]
 #[path = "tests/core_tests.rs"]
@@ -36,6 +38,8 @@ pub struct Core {
     consensus_round: Arc<AtomicU64>,
     /// The depth of the garbage collector.
     gc_depth: Round,
+    /// The maximum (uniform) delay of each recipient of our headers, 0 for none (in ms).
+    block_delay_max: u64,
 
     /// Receiver for dag messages (headers, votes, certificates).
     rx_primaries: Receiver<PrimaryMessage>,
@@ -78,6 +82,7 @@ impl Core {
         signature_service: SignatureService,
         consensus_round: Arc<AtomicU64>,
         gc_depth: Round,
+        block_delay_max: u64,
         rx_primaries: Receiver<PrimaryMessage>,
         rx_header_waiter: Receiver<Header>,
         rx_certificate_waiter: Receiver<Certificate>,
@@ -94,6 +99,7 @@ impl Core {
                 signature_service,
                 consensus_round,
                 gc_depth,
+                block_delay_max,
                 rx_primaries,
                 rx_header_waiter,
                 rx_certificate_waiter,
@@ -120,7 +126,7 @@ impl Core {
         self.votes_aggregator = VotesAggregator::new();
 
         // Broadcast the new header in a reliable manner.
-        let addresses = self
+        let addresses: Vec<_> = self
             .committee
             .others_primaries(&self.name)
             .iter()
@@ -128,7 +134,25 @@ impl Core {
             .collect();
         let bytes = bincode::serialize(&PrimaryMessage::Header(header.clone()))
             .expect("Failed to serialize our own header");
-        let handlers = self.network.broadcast(addresses, Bytes::from(bytes)).await;
+        let handlers = if self.block_delay_max > 0 {
+            // Unstable network: each recipient gets the header after its own delay. We wait
+            // here (as the broadcast itself), sending in increasing delay order.
+            let bytes = Bytes::from(bytes);
+            let start = Instant::now();
+            let mut delays: Vec<(u64, _)> = addresses
+                .into_iter()
+                .map(|x| (rand::thread_rng().gen_range(0, self.block_delay_max + 1), x))
+                .collect();
+            delays.sort_by_key(|(delay, _)| *delay);
+            let mut handlers = Vec::new();
+            for (delay, address) in delays {
+                sleep_until(start + Duration::from_millis(delay)).await;
+                handlers.push(self.network.send(address, bytes.clone()).await);
+            }
+            handlers
+        } else {
+            self.network.broadcast(addresses, Bytes::from(bytes)).await
+        };
         self.cancel_handlers
             .entry(header.round)
             .or_insert_with(Vec::new)

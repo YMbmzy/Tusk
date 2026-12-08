@@ -221,19 +221,22 @@ class Bench:
         g = Group(*hosts, user=self.settings.ssh_user, connect_kwargs=self.connect)
         g.run(cmd, hide=True)
 
-        # Run the primary and its worker on every non-faulty host.
-        faults = bench_parameters.faults
-        workers_addresses = committee.workers_addresses(faults)
+        # Run the primary and its worker on every host, except the primaries of
+        # the last `faults` hosts: their consensus is crashed, but their
+        # workers and clients still run.
+        honest = len(hosts) - bench_parameters.faults
+        workers_addresses = committee.workers_addresses()
 
         def boot(i, c):
-            cmd = CommandMaker.run_primary(
-                PathMaker.key_file(i),
-                PathMaker.committee_file(),
-                PathMaker.db_path(i),
-                PathMaker.parameters_file(),
-                debug=debug
-            )
-            self._background_run(c, cmd, PathMaker.primary_log_file(i, ts))
+            if i < honest:
+                cmd = CommandMaker.run_primary(
+                    PathMaker.key_file(i),
+                    PathMaker.committee_file(),
+                    PathMaker.db_path(i),
+                    PathMaker.parameters_file(),
+                    debug=debug
+                )
+                self._background_run(c, cmd, PathMaker.primary_log_file(i, ts))
             for id, _ in workers_addresses[i]:
                 cmd = CommandMaker.run_worker(
                     PathMaker.key_file(i),
@@ -252,11 +255,11 @@ class Bench:
         node_sync = bench_parameters.node_sync_delay / 1000
         sleep(node_sync)
 
-        # Run the clients (they will wait for the nodes to be ready).
-        # Filter all faulty nodes from the client addresses (or they will wait
-        # for the faulty nodes to be online).
+        # Run the clients (they will wait for the workers to be ready). Faulty
+        # nodes' clients send too, but only the honest ones count: the honest
+        # clients together send `rate`.
         addresses = [x for y in workers_addresses for _, x in y]
-        rate_share = ceil(rate / committee.workers())  # Take faults into account.
+        rate_share = ceil(rate / sum(len(x) for x in workers_addresses[:honest]))
 
         def clients(i, c):
             for id, address in workers_addresses[i]:
@@ -275,11 +278,11 @@ class Bench:
         self.kill(hosts=hosts, delete_logs=False)
 
     def _logs(self, hosts, committee, faults, ts):
-        # Download log files.
-        workers_addresses = committee.workers_addresses(faults)
+        # Download log files (the faulty hosts run no primary).
+        workers_addresses = committee.workers_addresses()
 
         def download(i, c):
-            paths = [PathMaker.primary_log_file(i, ts)]
+            paths = [PathMaker.primary_log_file(i, ts)] if i < len(hosts) - faults else []
             for id, _ in workers_addresses[i]:
                 paths += [PathMaker.worker_log_file(i, id, ts),
                           PathMaker.client_log_file(i, id, ts)]
@@ -325,6 +328,7 @@ class Bench:
 
         Print.info('Running Tusk')
         Print.info(f'{bench_parameters.faults} faults')
+        Print.info(f'Block delay max {node_parameters.block_delay_max} ms')
 
         # Run benchmarks.
         for n in bench_parameters.nodes:
@@ -339,10 +343,7 @@ class Bench:
             for r in bench_parameters.rate:
                 Print.heading(f'\nRunning {n} nodes (input rate: {r:,} tx/s)')
                 hosts = selected_hosts[:n]
-
-                # Do not boot faulty nodes.
                 faults = bench_parameters.faults
-                hosts = hosts[:n-faults]
 
                 ts = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
                 # Make dir

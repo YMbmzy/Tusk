@@ -87,9 +87,11 @@ class LocalBench:
 
             Print.info("Running Tusk")
             Print.info(f"{self.faults} faults")
+            Print.info(f"Block delay max {self.node_parameters.block_delay_max} ms")
 
-            # Run the primaries (except the faulty ones).
-            workers_addresses = committee.workers_addresses(self.faults)
+            # Run the primaries, except the faulty ones: their consensus is
+            # crashed, but their workers and clients still run.
+            workers_addresses = committee.workers_addresses()
             for i, address in enumerate(committee.primary_addresses(self.faults)):
                 cmd = CommandMaker.run_primary(
                     PathMaker.key_file(i),
@@ -101,7 +103,7 @@ class LocalBench:
                 log_file = PathMaker.primary_log_file(i, self.ts)
                 self._background_run(cmd, log_file)
 
-            # Run the workers (except the faulty ones).
+            # Run all the workers.
             for i, addresses in enumerate(workers_addresses):
                 for id, address in addresses:
                     cmd = CommandMaker.run_worker(
@@ -120,8 +122,11 @@ class LocalBench:
             Print.info("Waiting for the nodes to synchronize...")
             sleep(self.node_sync_delay / 1000)
 
-            # Run the clients (they will wait for the nodes to be ready).
-            rate_share = ceil(rate / (nodes - self.faults))
+            # Run the clients (they will wait for the nodes to be ready). Faulty
+            # nodes' clients send too, but only the honest ones count: the
+            # honest clients together send `rate`.
+            honest = workers_addresses[:len(workers_addresses) - self.faults]
+            rate_share = ceil(rate / sum(len(x) for x in honest))
             for i, addresses in enumerate(workers_addresses):
                 for id, address in addresses:
                     cmd = CommandMaker.run_client(
